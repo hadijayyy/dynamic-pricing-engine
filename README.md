@@ -51,3 +51,5 @@ dynamic-pricing-engine/
 │
 └── data/
     └── historical_sales.csv # Synthetic dataset with Q4 seasonality & cannibalization
+
+ML Infrastructure Engineer (GoogleDeepMInd)
