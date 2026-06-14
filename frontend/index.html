@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SaaS Dynamic Pricing Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/recharts@2/umd/Recharts.min.js"></script>
+  <style>
+    .card { @apply bg-white rounded-xl shadow-sm border border-gray-200 p-6; }
+    .metric { @apply text-2xl font-bold text-gray-900; }
+    .label { @apply text-xs font-medium uppercase tracking-wider text-gray-500; }
+    .badge { @apply px-2 py-1 text-xs font-medium rounded-full; }
+    .nav-btn { @apply px-4 py-2 text-sm font-medium rounded-lg transition-all; }
+    .nav-btn-active { @apply bg-gray-900 text-white; }
+    .nav-btn-inactive { @apply text-gray-600 hover:bg-gray-100; }
+  </style>
+</head>
+<body class="bg-gray-50">
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+    const { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceLine } = Recharts;
+
+    // ── API ──
+    const API = 'http://localhost:8000';
+
+    // ── Colors ──
+    const PLAN_COLORS = { free: '#6b7280', basic: '#3b82f6', pro: '#8b5cf6', enterprise: '#f59e0b', premium: '#ef4444' };
+
+    // ── Plan Badge ──
+    const PlanBadge = ({ id }) => (
+      <span className="badge" style={{ backgroundColor: PLAN_COLORS[id] + '20', color: PLAN_COLORS[id] }}>
+        {id}
+      </span>
+    );
+
+    // ── Layout ──
+    const Layout = ({ children, activeTab, setTab }) => (
+      <div className="min-h-screen">
+        <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
+          <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <h1 className="text-lg font-bold tracking-tight">📊 SaaS Pricing Engine</h1>
+              <span className="badge bg-green-100 text-green-700 text-xs">v2.0</span>
+            </div>
+            <div className="flex gap-2">
+              {['dashboard', 'optimizer', 'curves', 'history'].map(tab => (
+                <button key={tab} onClick={() => setTab(tab)}
+                  className={`nav-btn ${activeTab === tab ? 'nav-btn-active' : 'nav-btn-inactive'}`}>
+                  {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </nav>
+        <main className="max-w-7xl mx-auto px-6 py-8">{children}</main>
+      </div>
+    );
+
+    // ── Dashboard Page ──
+    const DashboardPage = () => {
+      const [status, setStatus] = useState(null);
+      const [lastOpt, setLastOpt] = useState(null);
+      const [history, setHistory] = useState([]);
+
+      useEffect(() => {
+        fetch(`${API}/status`).then(r => r.json()).then(setStatus).catch(() => {});
+        fetch(`${API}/history?limit=20`).then(r => r.json()).then(d => setHistory(d.history || [])).catch(() => {});
+      }, []);
+
+      const runOptimize = async () => {
+        const res = await fetch(`${API}/optimize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const data = await res.json();
+        setLastOpt(data);
+      };
+
+      const weeklyData = history.slice(0, 7).reverse().map(h => ({
+        date: h.timestamp?.slice(0, 10),
+        revenue: h.revenue,
+        plan: h.plan_id,
+      }));
+
+      return (
+        <div>
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-xl font-semibold">Overview</h2>
+            <button onClick={runOptimize} className="px-5 py-2.5 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 transition-all">
+              🚀 Run Optimization
+            </button>
+          </div>
+
+          {/* Stats */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <div className="card">
+              <p className="label">Plans</p>
+              <p className="metric">{status?.plans_loaded || '-'}/5</p>
+              <p className="text-xs text-gray-400 mt-1">{status?.models ? Object.values(status.models).filter(m => m === 'loaded').length + ' trained' : ''}</p>
+            </div>
+            <div className="card">
+              <p className="label">Total Rev (optimized)</p>
+              <p className="metric">${lastOpt?._summary?.total_revenue?.toLocaleString() || '-'}</p>
+              <p className="text-xs text-gray-400 mt-1">{lastOpt?._summary?.total_signups || 0} signups</p>
+            </div>
+            <div className="card">
+              <p className="label">Optimizations Run</p>
+              <p className="metric">{history.length}</p>
+              <p className="text-xs text-gray-400 mt-1">all time</p>
+            </div>
+            <div className="card">
+              <p className="label">DB Status</p>
+              <p className="metric text-green-600">✓ Active</p>
+              <p className="text-xs text-gray-400 mt-1">{status?.db_path?.split('/').pop()}</p>
+            </div>
+          </div>
+
+          {/* Last Optimization Results */}
+          {lastOpt && lastOpt._summary && (
+            <div className="card mb-6">
+              <h3 className="font-semibold mb-4">Latest Optimization Results</h3>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                {Object.entries(lastOpt).filter(([k]) => k !== '_summary').map(([planId, data]) => (
+                  <div key={planId} className="p-3 rounded-lg border" style={{ borderColor: PLAN_COLORS[planId] + '40' }}>
+                    <div className="flex items-center gap-2 mb-2"><PlanBadge id={planId} /></div>
+                    <p className="text-lg font-bold">${data.optimal_price}</p>
+                    <p className="text-xs text-gray-500">{data.expected_signups} signups · {data.revenue > 0 ? '$' + data.revenue : 'free'}</p>
+                    <p className="text-xs text-gray-400">Margin: {(data.margin * 100).toFixed(0)}%</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Revenue Trend */}
+          {history.length > 0 && (
+            <div className="card">
+              <h3 className="font-semibold mb-4">Revenue History (recent)</h3>
+              <ResponsiveContainer width="100%" height={250}>
+                <LineChart data={weeklyData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+                  <YAxis tickFormatter={v => '$' + v} />
+                  <Tooltip formatter={v => '$' + Number(v).toLocaleString()} />
+                  <Line type="monotone" dataKey="revenue" stroke="#1f2937" strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    // ── Optimizer Page ──
+    const OptimizerPage = () => {
+      const [result, setResult] = useState(null);
+      const [loading, setLoading] = useState(false);
+      const [params, setParams] = useState({
+        unit_costs: { basic: 8.7, pro: 29.7, enterprise: 89.7, premium: 299.7 },
+        target_margins: { basic: 0.6, pro: 0.6, enterprise: 0.6, premium: 0.6 },
+        is_q4: 0,
+      });
+
+      const optimize = async () => {
+        setLoading(true);
+        try {
+          const res = await fetch(`${API}/optimize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) });
+          setResult(await res.json());
+        } catch (e) { alert('Error: ' + e.message); }
+        setLoading(false);
+      };
+
+      return (
+        <div>
+          <h2 className="text-xl font-semibold mb-6">Price Optimizer</h2>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Controls */}
+            <div className="card">
+              <h3 className="font-semibold mb-4">Parameters</h3>
+              <div className="space-y-4">
+                <div>
+                  <label className="text-sm font-medium">Q4 Season</label>
+                  <select value={params.is_q4} onChange={e => setParams({...params, is_q4: +e.target.value})} className="w-full mt-1 p-2 border rounded-lg text-sm">
+                    <option value={0}>Normal</option>
+                    <option value={1}>Q4 (High Demand)</option>
+                  </select>
+                </div>
+                {['basic', 'pro', 'enterprise', 'premium'].map(pid => (
+                  <div key={pid} className="p-3 border rounded-lg">
+                    <div className="flex items-center gap-2 mb-2"><PlanBadge id={pid} /></div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <label>Cost</label>
+                        <input type="number" value={params.unit_costs[pid]} onChange={e => setParams({...params, unit_costs: {...params.unit_costs, [pid]: +e.target.value}})} className="w-full p-1.5 border rounded mt-1" />
+                      </div>
+                      <div>
+                        <label>Min Margin</label>
+                        <input type="number" step="0.1" min="0" max="0.95" value={params.target_margins[pid]} onChange={e => setParams({...params, target_margins: {...params.target_margins, [pid]: +e.target.value}})} className="w-full p-1.5 border rounded mt-1" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <button onClick={optimize} disabled={loading} className="w-full py-3 bg-gray-900 text-white font-medium rounded-lg hover:bg-gray-800 disabled:opacity-50 transition-all">
+                  {loading ? 'Optimizing...' : '🚀 Run MIP Optimization'}
+                </button>
+              </div>
+            </div>
+
+            {/* Results */}
+            <div className="lg:col-span-2">
+              {result && result._summary ? (
+                <div className="space-y-4">
+                  <div className="card">
+                    <div className="flex justify-between items-center mb-4">
+                      <h3 className="font-semibold">Results</h3>
+                      <span className="badge bg-green-100 text-green-700">OPTIMAL ✓</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4 mb-6">
+                      <div className="p-4 bg-gray-50 rounded-lg"><p className="label">Total Revenue</p><p className="metric text-green-600">${result._summary.total_revenue.toLocaleString()}</p></div>
+                      <div className="p-4 bg-gray-50 rounded-lg"><p className="label">Total Signups</p><p className="metric">{result._summary.total_signups}</p></div>
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      {Object.entries(result).filter(([k]) => k !== '_summary').map(([pid, d]) => (
+                        <div key={pid} className="p-3 border rounded-lg text-center">
+                          <PlanBadge id={pid} />
+                          <p className="text-xl font-bold mt-1">${d.optimal_price}</p>
+                          <p className="text-xs text-gray-500">was ${d.cost_per_user ? '$' + (d.cost_per_user / (1 - d.margin)).toFixed(0) : '- '}</p>
+                          <p className="text-xs text-gray-400">{d.expected_signups} signups · ${d.revenue}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="card flex items-center justify-center h-64 text-gray-400">
+                  <div className="text-center"><p className="text-3xl mb-2">📊</p><p>Adjust parameters and run optimization</p></div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ── Curves Page ──
+    const CurvesPage = () => {
+      const [selectedPlan, setSelectedPlan] = useState('pro');
+      const [isQ4, setIsQ4] = useState(0);
+      const [curve, setCurve] = useState([]);
+
+      useEffect(() => {
+        fetch(`${API}/demand-curve/${selectedPlan}?is_q4=${isQ4}`)
+          .then(r => r.json()).then(d => setCurve(d.curve || [])).catch(() => {});
+      }, [selectedPlan, isQ4]);
+
+      return (
+        <div>
+          <h2 className="text-xl font-semibold mb-6">Demand Curves</h2>
+          <div className="card">
+            <div className="flex flex-wrap gap-4 mb-6">
+              <div>
+                <label className="text-sm font-medium block mb-1">Plan</label>
+                <div className="flex gap-2">
+                  {['free', 'basic', 'pro', 'enterprise', 'premium'].map(pid => (
+                    <button key={pid} onClick={() => setSelectedPlan(pid)}
+                      className={`px-3 py-1.5 text-sm rounded-lg ${selectedPlan === pid ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600'}`}>
+                      {pid}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Season</label>
+                <select value={isQ4} onChange={e => setIsQ4(+e.target.value)} className="p-2 border rounded-lg text-sm">
+                  <option value={0}>Normal</option>
+                  <option value={1}>Q4</option>
+                </select>
+              </div>
+            </div>
+
+            {curve.length > 0 && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div>
+                  <h3 className="text-sm font-medium mb-3">Demand vs Price</h3>
+                  <ResponsiveContainer width="100%" height={300}>
+                    <LineChart data={curve}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="price" tickFormatter={v => '$' + v} />
+                      <YAxis />
+                      <Tooltip />
+                      <Line type="monotone" dataKey="demand" stroke="#3b82f6" strokeWidth={2} dot={false} name="Demand" />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium mb-3">Revenue vs Price</h3>
+                  <ResponsiveContainer width="100%" height={300}>
+                    <LineChart data={curve}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="price" tickFormatter={v => '$' + v} />
+                      <YAxis tickFormatter={v => '$' + v} />
+                      <Tooltip formatter={v => '$' + Number(v).toLocaleString()} />
+                      <ReferenceLine x={curve.reduce((best, c) => c.revenue > best.revenue ? c : best, {revenue: 0}).price} stroke="#ef4444" strokeDasharray="3 3" label="Max Rev" />
+                      <Line type="monotone" dataKey="revenue" stroke="#8b5cf6" strokeWidth={2} dot={false} name="Revenue" />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    };
+
+    // ── History Page ──
+    const HistoryPage = () => {
+      const [history, setHistory] = useState([]);
+      useEffect(() => { fetch(`${API}/history?limit=100`).then(r => r.json()).then(d => setHistory(d.history || [])).catch(() => {}); }, []);
+
+      return (
+        <div>
+          <h2 className="text-xl font-semibold mb-6">Optimization History</h2>
+          <div className="card overflow-x-auto">
+            {history.length === 0 ? (
+              <p className="text-gray-400 text-center py-12">No history yet. Run an optimization first.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left">
+                    <th className="pb-3 font-medium text-gray-500">Time</th>
+                    <th className="pb-3 font-medium text-gray-500">Plan</th>
+                    <th className="pb-3 font-medium text-gray-500">Price</th>
+                    <th className="pb-3 font-medium text-gray-500">Demand</th>
+                    <th className="pb-3 font-medium text-gray-500">Revenue</th>
+                    <th className="pb-3 font-medium text-gray-500">Margin</th>
+                    <th className="pb-3 font-medium text-gray-500">Season</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.map(h => (
+                    <tr key={h.id} className="border-b border-gray-100 hover:bg-gray-50">
+                      <td className="py-3 text-gray-500">{new Date(h.timestamp).toLocaleDateString()}</td>
+                      <td className="py-3"><PlanBadge id={h.plan_id} /></td>
+                      <td className="py-3 font-medium">${h.price}</td>
+                      <td className="py-3">{h.demand}</td>
+                      <td className="py-3 font-medium">${h.revenue?.toLocaleString()}</td>
+                      <td className="py-3">{(h.margin * 100).toFixed(0)}%</td>
+                      <td className="py-3">{h.is_q4 ? 'Q4 🎄' : 'Normal'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      );
+    };
+
+    // ── App ──
+    const App = () => {
+      const [tab, setTab] = useState('dashboard');
+
+      const pages = {
+        dashboard: <DashboardPage />,
+        optimizer: <OptimizerPage />,
+        curves: <CurvesPage />,
+        history: <HistoryPage />,
+      };
+
+      return (
+        <Layout activeTab={tab} setTab={setTab}>
+          {pages[tab]}
+        </Layout>
+      );
+    };
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
