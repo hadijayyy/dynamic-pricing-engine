@@ -7,7 +7,7 @@ import json
 import sqlite3
 from datetime import datetime
 from pathlib import Path
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -126,6 +126,9 @@ def optimize(request: OptimizeRequest):
 
 @app.post("/simulate")
 def simulate(request: SimulateRequest):
+    from engine import _get_plan
+    if _get_plan(request.plan_id) is None:
+        raise HTTPException(status_code=404, detail=f"Plan '{request.plan_id}' not found")
     return engine.simulate_price_change(
         plan_id=request.plan_id,
         new_price=request.new_price,
@@ -135,6 +138,9 @@ def simulate(request: SimulateRequest):
 
 @app.get("/demand-curve/{plan_id}")
 def demand_curve(plan_id: str, is_q4: int = 0):
+    from engine import _get_plan
+    if _get_plan(plan_id) is None:
+        raise HTTPException(status_code=404, detail=f"Plan '{plan_id}' not found")
     return {"curve": engine.get_demand_curve(plan_id, is_q4=is_q4)}
 
 @app.get("/history")

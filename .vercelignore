@@ -1,0 +1,4 @@
+backend/
+data/
+*.pkl
+__pycache__/

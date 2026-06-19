@@ -8,7 +8,8 @@
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <script src="https://unpkg.com/recharts@2/umd/Recharts.min.js"></script>
+  <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.min.js"></script>
   <style>
     .card { @apply bg-white rounded-xl shadow-sm border border-gray-200 p-6; }
     .metric { @apply text-2xl font-bold text-gray-900; }
@@ -26,7 +27,7 @@
     const { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceLine } = Recharts;
 
     // ── API ──
-    const API = 'http://localhost:8000';
+    const API = 'https://43-157-200-187.sslip.io';
 
     // ── Colors ──
     const PLAN_COLORS = { free: '#6b7280', basic: '#3b82f6', pro: '#8b5cf6', enterprise: '#f59e0b', premium: '#ef4444' };

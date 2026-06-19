@@ -1,0 +1,9 @@
+{
+  "buildCommand": null,
+  "outputDirectory": "frontend",
+  "routes": [
+    { "src": "/app", "dest": "/index.html" },
+    { "handle": "filesystem" },
+    { "src": "/.*", "dest": "/index.html" }
+  ]
+}

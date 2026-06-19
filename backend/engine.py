@@ -26,6 +26,14 @@ PLANS = [
 PLAN_IDS = [p["id"] for p in PLANS]
 
 
+def _get_plan(plan_id: str) -> dict | None:
+    """Return the plan dict for plan_id, or None if not found."""
+    for p in PLANS:
+        if p["id"] == plan_id:
+            return p
+    return None
+
+
 class SaaS_PricingEngine:
     def __init__(self, model_dir="."):
         self.model_dir = Path(model_dir)
@@ -56,7 +64,7 @@ class SaaS_PricingEngine:
         
         if model:
             # Build feature vector matching training features
-            plan = [p for p in PLANS if p["id"] == plan_id][0]
+            plan = _get_plan(plan_id)
             other = other_prices or {pl["id"]: pl["base_price"] for pl in PLANS}
             
             # Calculate derived features
@@ -82,7 +90,7 @@ class SaaS_PricingEngine:
             return max(0, pred)
         
         # Fallback: linear demand curve
-        plan = [p for p in PLANS if p["id"] == plan_id][0]
+        plan = _get_plan(plan_id)
         base = plan["base_price"]
         if base == 0:
             return 50 / (1 + np.exp(-0.5 * (price - 5)))  # Free tier
@@ -272,7 +280,7 @@ class SaaS_PricingEngine:
     def simulate_price_change(self, plan_id: str, new_price: float, 
                              other_prices: dict = None, is_q4: int = 0) -> dict:
         """Simulate the impact of changing ONE plan's price."""
-        plan = [p for p in PLANS if p["id"] == plan_id][0]
+        plan = _get_plan(plan_id)
         old_price = plan["base_price"]
         
         # Set other prices
@@ -312,7 +320,7 @@ class SaaS_PricingEngine:
             "old_price": old_price,
             "new_price": new_price,
             "price_delta": round(new_price - old_price, 2),
-            "price_delta_pct": round((new_price - old_price) / old_price * 100, 1),
+            "price_delta_pct": round((new_price - old_price) / old_price * 100, 1) if old_price > 0 else None,
             "old_demand": int(old_demand),
             "new_demand": int(new_demand),
             "demand_delta": int(new_demand - old_demand),
@@ -325,11 +333,11 @@ class SaaS_PricingEngine:
     def get_demand_curve(self, plan_id: str, price_range: list = None, 
                         is_q4: int = 0) -> list:
         """Get demand curve data for visualization."""
-        plan = [p for p in PLANS if p["id"] == plan_id][0]
+        plan = _get_plan(plan_id)
         base = plan["base_price"]
         
         if not price_range:
-            price_range = np.linspace(base * 0.3, base * 2.5, 25).tolist()
+            price_range = np.linspace(1, 20, 25).tolist() if base == 0 else np.linspace(base * 0.3, base * 2.5, 25).tolist()
         
         other_prices = {p["id"]: p["base_price"] for p in PLANS if p["id"] != plan_id}
         
